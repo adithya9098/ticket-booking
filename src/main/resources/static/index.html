@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket Booking</title>
+<style>
+:root{color-scheme:light dark}
+body{font-family:system-ui,sans-serif;max-width:720px;margin:auto;padding:16px}
+button,input{font:inherit;padding:6px 10px;margin:3px}
+</style>
+<h1>Ticket Booking</h1>
+<div id="login">
+  <input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password (8+)">
+  <button onclick="login()">Log in</button><button onclick="register()">Register</button>
+</div>
+<p id="msg"></p>
+<div id="app"></div>
+<script>
+let auth, me;
+const $ = id => document.getElementById(id);
+async function api(path, method = 'GET', body) {
+  const headers = {'Content-Type': 'application/json'};
+  if (auth) headers.Authorization = auth;
+  const r = await fetch(path, {method, headers, body: body && JSON.stringify(body)});
+  if (!r.ok) { $('msg').textContent = 'Request failed (' + r.status + ')'; throw new Error(r.status); }
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+function add(tag, text, click) {
+  const e = document.createElement(tag);
+  e.textContent = text; if (click) e.onclick = click;
+  $('app').append(e); return e;
+}
+async function register() {
+  await api('/register', 'POST', {username: $('u').value, password: $('p').value});
+  await login();
+}
+async function login() {
+  auth = 'Basic ' + btoa($('u').value + ':' + $('p').value);
+  me = await api('/me');
+  $('login').hidden = true;
+  await show();
+}
+async function act(path, method, body) { await api(path, method, body); await show(); }
+async function show() {
+  $('msg').textContent = ''; $('app').replaceChildren();
+  add('p', 'Signed in as ' + me.username);
+  add('button', 'Log out', () => location.reload());
+  if (me.admin) {
+    add('h2', 'Admin dashboard');
+    for (const s of await api('/admin/stats')) add('p', s.event + ': ' + s.booked + ' / ' + s.total + ' booked');
+    const name = add('input', ''), count = add('input', '');
+    name.placeholder = 'Event name'; count.placeholder = 'Seats'; count.type = 'number';
+    add('button', 'Create event', () => act('/admin/events', 'POST', {name: name.value, seats: +count.value}));
+    add('h3', 'All bookings');
+    for (const s of await api('/admin/bookings'))
+      add('button', 'Cancel seat ' + s.number + ' (event ' + s.eventId + ', ' + s.bookedBy + ')',
+          () => act('/seats/' + s.id + '/book', 'DELETE'));
+    return;
+  }
+  add('h2', 'My bookings');
+  for (const s of await api('/me/bookings'))
+    add('button', 'Cancel seat ' + s.number + ' (event ' + s.eventId + ')', () => act('/seats/' + s.id + '/book', 'DELETE'));
+  for (const e of await api('/events')) {
+    add('h3', e.name);
+    for (const s of await api('/events/' + e.id + '/seats'))
+      add('button', s.number, () => act('/seats/' + s.id + '/book', 'POST')).disabled = !s.available;
+  }
+}
+</script>

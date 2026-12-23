@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/booking
+    username: booking
+    password: booking
+  jpa:
+    hibernate:
+      ddl-auto: update
